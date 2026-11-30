@@ -2,7 +2,7 @@
 
 **Written for fvermaut, in plain language.** Agents write this file. They never read it as a source of truth — the requirements, plans and reports are. Everything below is about the Timone repository unless it names a project.
 
-**Last updated:** 2026-10-22.
+**Last updated:** 2026-11-30.
 
 ---
 
@@ -100,6 +100,10 @@ The review of the code style found nothing. The review against the requirements 
 
 **What I need from you:** run the replay, the scratch-app check and the 70 tests on your machine, then review and merge #257.
 
+**1v. The daemon can read an initiative's steps again, in a repository of any size ([#267](https://github.com/fvermaut/timone/issues/267)), in Timone's own repository, on the branch `timone/267-the-daemon-cannot-read-an-initiative-s-s`. Pull request [#268](https://github.com/fvermaut/timone/pull/268) is open for your review.** On ivtrends, which has 201 issues, the daemon could not read the steps of #319 and started none of them. Now it asks GitHub only for the steps of that one ticket. A check written without watching the build found no fault: in a repository of 247 issues, the daemon took up the one free step and left the blocked, held, assigned and closed ones alone. The 22 older checks this change could affect passed. Six parts of two of them need the replay against the real model (`npm run --silent replay`, from a terminal signed in to Claude). The change is in the code that talks to GitHub, so two watched checks are owed: a marked ticket being picked up, and a pull request being opened. Details: [check report](https://github.com/fvermaut/timone/blob/timone/267-the-daemon-cannot-read-an-initiative-s-s/doc/plans/phases/reports/phase-67-verification.md). The fix reaches the daemon only after the merge, a rebuild and a restart. The code review found two places where the same small piece of code is repeated. The review against the requirements found one gap: GitHub lets a step of an initiative sit in another repository, and the new read would take it as a step of this one. The machine never opens a step there, so only a person adding one by hand could cause it.
+
+**What I need from you:** run the replay on the branch, then review and merge #268. Then rebuild and restart the daemon at a time when no step is running, because a restart stops every running step.
+
 **2. On scratch-app, from the watched run.** [Pull request #73](https://github.com/fvermaut/scratch-app/pull/73) adds a button that removes every finished to-do at once. The machine built it from your two approvals, for $33.25. It asks one question: merge now, or wait for [#53](https://github.com/fvermaut/scratch-app/issues/53), the count in the browser tab, which was never merged. [#70](https://github.com/fvermaut/scratch-app/pull/70) is still open with its own question.
 
 **What I need from you:** nothing, unless you want #73 or #70 merged.
@@ -178,6 +182,8 @@ One promise lost its tick on 4 September — the one about a job being picked up
 ---
 
 ## What changed recently
+
+**30 November — the daemon can read an initiative's steps again in a large repository ([#267](https://github.com/fvermaut/timone/issues/267)), on the branch `timone/267-the-daemon-cannot-read-an-initiative-s-s`. Pull request [#268](https://github.com/fvermaut/timone/pull/268) is open.** The check found no fault. Six parts of two older checks need the replay against the real model. Item 1v says what is needed.
 
 **18 October — the check at the end of a session no longer reports PRD-07.R3 by mistake ([#250](https://github.com/fvermaut/timone/issues/250)), on the branch `timone/250-the-verified-status-check-reads-was-neve`, open for your review as [pull request #257](https://github.com/fvermaut/timone/pull/257).** The check of the fix found no fault, and the two reviews found nothing. Parts of three older checks need the replay or a GitHub login that this container does not have. Item 1u says what is needed.
 
