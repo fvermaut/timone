@@ -2,7 +2,7 @@
 
 **Written for fvermaut, in plain language.** Agents write this file. They never read it as a source of truth — the requirements, plans and reports are. Everything below is about the Timone repository unless it names a project.
 
-**Last updated:** 2026-10-22.
+**Last updated:** 2026-11-30.
 
 ---
 
@@ -100,6 +100,10 @@ The review of the code style found nothing. The review against the requirements 
 
 **What I need from you:** run the replay, the scratch-app check and the 70 tests on your machine, then review and merge #257.
 
+**1v. The daemon can read an initiative's steps again, in a repository of any size ([#267](https://github.com/fvermaut/timone/issues/267)), in Timone's own repository, on the branch `timone/267-the-daemon-cannot-read-an-initiative-s-s`. The pull request is not open yet.** On ivtrends, which has 201 issues, the daemon could not read the steps of #319 and started none of them. Now it asks GitHub only for the steps of that one ticket. A check written without watching the build found no fault: in a repository of 247 issues, the daemon took up the one free step and left the blocked, held, assigned and closed ones alone. The 22 older checks this change could affect passed. Six parts of two of them need the replay against the real model (`npm run --silent replay`, from a terminal signed in to Claude). The change is in the code that talks to GitHub, so two watched checks are owed: a marked ticket being picked up, and a pull request being opened. Details: [check report](https://github.com/fvermaut/timone/blob/timone/267-the-daemon-cannot-read-an-initiative-s-s/doc/plans/phases/reports/phase-67-verification.md). The fix reaches the daemon only after the merge, a rebuild and a restart.
+
+**What I need from you:** nothing yet. When the pull request opens, run the replay, then review and merge it. Then rebuild and restart the daemon at a time when no step is running, because a restart stops every running step.
+
 **1v. A box could not start because an earlier box still held its name ([#73](https://github.com/fvermaut/timone/issues/73)): pull request [#261](https://github.com/fvermaut/timone/pull/261) is open for your review, in Timone's own repository, from the branch `timone/73-a-box-could-not-start-because-a-name-fro-chunk-2`.** A box is now named after its run (project, ticket, run number, step) with a random part, so a restarted daemon no longer asks for a name an earlier one used. The end of a box waits until docker has removed it. A start that docker refused because the name was taken removes nothing. Ctrl-C removes the boxes still running and names them in the log. A daemon that starts removes the boxes an earlier daemon of the same ledger left behind, and names them. The check against a stand-in for docker found no fault, and the 21 older checks this change could affect passed. The review of the code style found 4 things: repeated `docker rm -f` code, a bare exit code, a function with seven arguments, and one result shape that differs from the one next to it. The review against the requirements found 1: a cancel or Ctrl-C in the moment between starting a box and docker refusing its name can still remove the other container; with the random part this is now very unlikely. Both are in the [delivery report](https://github.com/fvermaut/timone/blob/timone/73-a-box-could-not-start-because-a-name-fro-chunk-2/doc/plans/phases/reports/phase-66-delivery.md). Before you merge, not run, and only you can run them: the check on a machine with real docker, the watched check on scratch-app, and the whole test suite (70 tests fail in the container only because it refuses their pushes to `main`, [#220](https://github.com/fvermaut/timone/issues/220)). This status file is on that branch and reaches `main` with the pull request.
 
 **What I need from you:** run the check on real docker, then review and merge #261.
@@ -182,6 +186,8 @@ One promise lost its tick on 4 September — the one about a job being picked up
 ---
 
 ## What changed recently
+
+**30 November — the daemon can read an initiative's steps again in a large repository ([#267](https://github.com/fvermaut/timone/issues/267)), on the branch `timone/267-the-daemon-cannot-read-an-initiative-s-s`. The pull request is not open yet.** The check found no fault. Six parts of two older checks need the replay against the real model. Item 1v says what is needed.
 
 **22 October — a box's name now belongs to its run ([#73](https://github.com/fvermaut/timone/issues/73)): pull request [#261](https://github.com/fvermaut/timone/pull/261) is open, from the branch `timone/73-a-box-could-not-start-because-a-name-fro-chunk-2`.** The check of the fix found no fault. The check on real docker is still owed. Item 1v says what is needed.
 
