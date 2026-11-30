@@ -115,7 +115,13 @@ const [a0, a1] = argv;
 if (a0 === 'issue' && a1 === 'list') {
   const label = opts('--label');
   const state = (opt('--state', '-s') || 'open').toUpperCase();
-  const list = Object.values(repo.issues).filter((i) => (state === 'ALL' || i.state === state) && label.every((l) => i.labels.includes(l)));
+  let list = Object.values(repo.issues).filter((i) => (state === 'ALL' || i.state === state) && label.every((l) => i.labels.includes(l)));
+  // ✏ 2026-11-30 (phase 67 verification): `--limit N` is honoured, as the real command honours it:
+  // at most N issues come back, the newest ones. Before, every issue came back whatever the limit,
+  // so no probe could build a repository whose list GitHub would cut. Order is unchanged, and no
+  // fixture written before this had more issues than the limit it was asked with.
+  const limit = Number(opt('--limit', '-L'));
+  if (limit > 0 && list.length > limit) list = list.slice(list.length - limit);
   logLine({ result: `listed ${list.length}` });
   out(list.map((i) => pick(issueView(i), opt('--json'))));
 } else if (a0 === 'issue' && a1 === 'view') {
@@ -217,6 +223,40 @@ if (a0 === 'issue' && a1 === 'list') {
       }
       logLine({ result: `graphql object ${expr} -> ${type ?? 'missing'}` });
       out({ data: { repository: { object } } });
+    } else if (q.includes('subIssues')) {
+      // ✏ 2026-11-30 (phase 67 verification): the children of one issue, as the built daemon was
+      // seen to ask for them (`repository.issue(number).subIssues(first: 100)`, with each child's
+      // labels, assignees and `blockedBy`). The answer copies the shape GitHub gave to the same
+      // query for fvermaut/scratch-app #45, read on 2026-11-30: a connection is
+      // { totalCount, nodes }, nodes are cut at the query's own `first:`, and totalCount is not.
+      // A number that is not an issue answers as GitHub does: `"issue": null`, a NOT_FOUND
+      // error, and exit 1. f.subIssues[number], when set, is returned verbatim instead (a probe
+      // replays GitHub's own answer with it).
+      const owner = field('owner'), name = field('name');
+      const num = Number(field('number'));
+      const s = owner && name ? `${owner}/${name}` : slug;
+      const r = s === f.slug ? f : (f.others[s] ?? { issues: {} });
+      const canned = (f.subIssues ?? {})[num];
+      if (canned) { logLine({ result: `graphql subIssues #${num} canned` }); out(canned); process.exit(0); }
+      if (!r.issues[num]) {
+        logLine({ result: `graphql subIssues #${num} -> NOT_FOUND` });
+        out({ data: { repository: { issue: null } }, errors: [{ type: 'NOT_FOUND', path: ['repository', 'issue'], message: `Could not resolve to an Issue with the number of ${num}.` }] });
+        process.stderr.write(`gh: Could not resolve to an Issue with the number of ${num}.\n`);
+        process.exit(1);
+      }
+      const firstOf = (key) => Number((new RegExp(`${key}\\(first:\\s*(\\d+)`).exec(q) || [])[1] ?? 100);
+      const conn = (list, key) => ({ totalCount: list.length, nodes: list.slice(0, firstOf(key)) });
+      const url = (x) => `https://github.com/${s}/issues/${x}`;
+      const kids = Object.values(r.issues).filter((i) => i.parent === num);
+      const node = (i) => ({
+        number: i.number, title: i.title, body: i.body, url: url(i.number), state: i.state,
+        labels: conn(i.labels.map((n) => ({ name: n })), 'labels'),
+        assignees: conn((i.assignees ?? []).map((login) => ({ login })), 'assignees'),
+        blockedBy: conn((i.blockedBy ?? []).map((x) => ({ number: x, state: r.issues[x]?.state ?? 'OPEN', url: url(x) })), 'blockedBy'),
+      });
+      const sub = conn(kids, 'subIssues');
+      logLine({ result: `graphql subIssues #${num} -> ${sub.totalCount} children` });
+      out({ data: { repository: { issue: { subIssues: { totalCount: sub.totalCount, nodes: sub.nodes.map(node) } } } } });
     } else {
       const hit = (f.graphql ?? []).find((g) => q.includes(g.match));
       if (!hit) fail(`graphql not faked: ${q.slice(0, 400)}`);

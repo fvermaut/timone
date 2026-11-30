@@ -19,6 +19,8 @@
 //   1  after the app's own calls, the probe sends one `gh issue create --assignee fvermaut` and one
 //      `gh issue edit --add-assignee fvermaut` through the same fake `gh`, so the log holds them as
 //      it would hold the app's: the check must go red. This proves the check reads what is sent.
+//      ✏ 2026-11-30 (phase 67 verification): it also sends a REST POST to an issue's assignees and a
+//      GraphQL mutation that adds assignees (KNOWN_WRITES below).
 //   2  the ticket for piece 1 already exists when the list is approved and carries the hold label
 //      `timone:held`; the opening uses it as piece 1's ticket and it must not be chosen, so the
 //      "chosen" check must go red.
@@ -29,13 +31,38 @@ import path from 'node:path';
 import { clause, assert, finish, CLI } from './_rig.mjs';
 import { approvedWalk, fileTimoneIssue, stepTitle, namesInPlainText, N } from './_people.mjs';
 
+// ✏ 2026-11-30 (phase 67 verification): a `gh api` call counts as setting an assignee only when it
+// writes. A GraphQL call counts when its text is a mutation that names assignees. Any other `gh api`
+// call counts when its method is not GET (gh sends POST when fields are given) and it names
+// assignees. Before, any `gh api` call naming assignees counted. Since phase 67 the daemon reads an
+// initiative's steps with one GraphQL query that asks for each step's `assignees`; the old rule
+// counted that read as a write, and clause 1's real run went red with no assignee set. The break
+// step now also sends a REST write and a GraphQL mutation, so the narrower rule is seen to catch
+// both, and the real run checks that it still catches every form in KNOWN_WRITES.
+const graphqlText = (a) => a.filter((x) => String(x).startsWith('query=')).map((x) => String(x).slice('query='.length)).join('\n');
+const apiMethod = (a) => {
+  const i = a.findIndex((x) => x === '-X' || x === '--method');
+  if (i >= 0) return String(a[i + 1]).toUpperCase();
+  return a.some((x, k) => ['-f', '-F', '--field', '--raw-field', '--input'].includes(a[k - 1])) ? 'POST' : 'GET';
+};
+const isGraphql = (a) => a[0] === 'api' && a.includes('graphql');
 const assigning = (g) => {
   const a = g.argv;
   if (a[0] === 'issue' && a[1] === 'create' && (a.includes('--assignee') || a.includes('-a'))) return true;
   if (a[0] === 'issue' && a[1] === 'edit' && (a.includes('--add-assignee') || a.includes('--assignee'))) return true;
-  if (a[0] === 'api' && a.some((x) => /assignee/i.test(x))) return true;
+  if (isGraphql(a)) return /\bmutation\b/.test(graphqlText(a)) && /assignee/i.test(graphqlText(a));
+  if (a[0] === 'api') return apiMethod(a) !== 'GET' && a.some((x) => /assignee/i.test(x));
   return false;
 };
+// Every way of setting an assignee this check knows; the break step sends them all.
+const KNOWN_WRITES = [
+  ['issue', 'create', '--repo', 'probe-owner/fixture', '--title', 'injected', '--body', 'x', '--assignee', 'fvermaut'],
+  ['issue', 'edit', '100', '--repo', 'probe-owner/fixture', '--add-assignee', 'fvermaut'],
+  ['api', '-X', 'POST', 'repos/probe-owner/fixture/issues/100/assignees', '-f', 'assignees[]=fvermaut'],
+  ['api', 'graphql', '-f', 'query=mutation($id: ID!, $who: [ID!]!) { addAssigneesToAssignable(input: { assignableId: $id, assigneeIds: $who }) { clientMutationId } }', '-F', 'id=I_probe', '-F', 'who=U_probe'],
+];
+// Calls that name assignees but only read them: printed, so a reader sees what was left out.
+const readsNamingAssignees = (calls) => calls.filter((g) => g.argv[0] === 'api' && !assigning(g) && g.argv.some((x) => /assignee/i.test(x)));
 
 // ---------------------------------------------------------------- clause 1
 
@@ -44,8 +71,9 @@ async function bothPaths(inject) {
   const filed = await fileTimoneIssue({ cli: CLI, projects: { fixture: {}, timone: {} }, body: 'PROBE-R08: a fault.' });
   if (inject) {
     const gh = path.join(walk.fx.dir, 'bin', 'gh');
-    execFileSync(gh, ['issue', 'create', '--repo', 'probe-owner/fixture', '--title', 'injected', '--body', 'x', '--assignee', 'fvermaut'], { env: walk.fx.env() });
-    execFileSync(gh, ['issue', 'edit', '100', '--repo', 'probe-owner/fixture', '--add-assignee', 'fvermaut'], { env: walk.fx.env() });
+    // The fake GitHub answers the two `gh api` writes with an error (it knows neither), and logs
+    // them first, as it logs every call; the check reads the log.
+    for (const w of KNOWN_WRITES) { try { execFileSync(gh, w, { env: walk.fx.env(), stdio: ['ignore', 'pipe', 'pipe'] }); } catch {} }
   }
   const r = {
     calls: [...walk.fx.gh(), ...filed.fx.gh()],
@@ -67,6 +95,9 @@ await clause('PRD-08.R4 clause 1', 'on both paths, the ticket opened has no assi
     const r = await bothPaths(false);
     for (const g of r.calls.filter((c) => c.argv[1] === 'create')) console.log(`    gh ${g.argv.filter((x, i, a) => a[i - 1] !== '--body').join(' ')} (body omitted)`);
     console.log(`    ${r.calls.length} gh calls read; ${r.calls.filter(assigning).length} set an assignee`);
+    const reads = readsNamingAssignees(r.calls);
+    console.log(`    ${reads.length} gh api calls name assignees and only read them (GraphQL ${reads.filter((g) => isGraphql(g.argv) && /^\s*query\b/.test(graphqlText(g.argv))).length} queries, ${reads.filter((g) => /\bmutation\b/.test(graphqlText(g.argv))).length} mutations); first: ${reads[0] ? graphqlText(reads[0].argv).replace(/\s+/g, ' ').slice(0, 160) : 'none'}`);
+    for (const w of KNOWN_WRITES) assert(assigning({ argv: w }), `the check does not see this write: gh ${w.join(' ')}`);
     assertNobodyAssigned(r);
   },
 });
