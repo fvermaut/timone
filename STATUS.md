@@ -2,7 +2,7 @@
 
 **Written for fvermaut, in plain language.** Agents write this file. They never read it as a source of truth — the requirements, plans and reports are. Everything below is about the Timone repository unless it names a project.
 
-**Last updated:** 2026-10-22.
+**Last updated:** 2026-11-30.
 
 ---
 
@@ -100,6 +100,10 @@ The review of the code style found nothing. The review against the requirements 
 
 **What I need from you:** run the replay, the scratch-app check and the 70 tests on your machine, then review and merge #257.
 
+**1v. The daemon can read an initiative's steps again, in a repository of any size ([#267](https://github.com/fvermaut/timone/issues/267)), in Timone's own repository, on the branch `timone/267-the-daemon-cannot-read-an-initiative-s-s`. The pull request is not open yet.** On ivtrends, which has 201 issues, the daemon could not read the steps of #319 and started none of them. Now it asks GitHub only for the steps of that one ticket. A check written without watching the build found no fault: in a repository of 247 issues, the daemon took up the one free step and left the blocked, held, assigned and closed ones alone. The 22 older checks this change could affect passed. Six parts of two of them need the replay against the real model (`npm run --silent replay`, from a terminal signed in to Claude). The change is in the code that talks to GitHub, so two watched checks are owed: a marked ticket being picked up, and a pull request being opened. Details: [check report](https://github.com/fvermaut/timone/blob/timone/267-the-daemon-cannot-read-an-initiative-s-s/doc/plans/phases/reports/phase-67-verification.md). The fix reaches the daemon only after the merge, a rebuild and a restart.
+
+**What I need from you:** nothing yet. When the pull request opens, run the replay, then review and merge it. Then rebuild and restart the daemon at a time when no step is running, because a restart stops every running step.
+
 **1v. The check at the end of a session no longer blames a session for GitHub's squash merges ([#90](https://github.com/fvermaut/timone/issues/90), with [#101](https://github.com/fvermaut/timone/issues/101) and [#231](https://github.com/fvermaut/timone/issues/231)), in Timone's own repository: pull request [#260](https://github.com/fvermaut/timone/pull/260) is open for your review, from the branch `timone/90-the-platform-merge-carve-out-misses-squa-chunk-2`.** GitHub's squash merges have one parent, and the check excused only GitHub's merges with two. Now it excuses every commit whose committer is GitHub. The check of the fix found no fault: a session that pulls GitHub's squash merges, or branches from them, gets no finding, and a session's own commit without a trailer is still reported. The review of the code style found 2 things: the function's name still says "merge", and a field nobody reads is still collected. The review against the requirements found 1: a session that sets GitHub's address on its own commit is not reported. That is the pull request's one question. Neither review could read the check script, because the guard lets only the checking step open its folder. Before you merge: the 2 new tests on real git did not run in the container, and 7 parts of older checks need the replay (`npm run --silent replay`, from a terminal signed in to Claude) or a GitHub login that can read scratch-app. Merging closes #90 and #101. #231 is covered but stays open until you close it. Details: [delivery report](https://github.com/fvermaut/timone/blob/timone/90-the-platform-merge-carve-out-misses-squa-chunk-2/doc/plans/phases/reports/phase-65-delivery.md). This status file is on that branch and reaches `main` with the pull request.
 
 **What I need from you:** run the 2 new tests and the replay on your machine, answer the question on #260, then review and merge it.
@@ -182,6 +186,8 @@ One promise lost its tick on 4 September — the one about a job being picked up
 ---
 
 ## What changed recently
+
+**30 November — the daemon can read an initiative's steps again in a large repository ([#267](https://github.com/fvermaut/timone/issues/267)), on the branch `timone/267-the-daemon-cannot-read-an-initiative-s-s`. The pull request is not open yet.** The check found no fault. Six parts of two older checks need the replay against the real model. Item 1v says what is needed.
 
 **22 October — the check at the end of a session no longer blames a session for GitHub's squash merges ([#90](https://github.com/fvermaut/timone/issues/90)), on the branch `timone/90-the-platform-merge-carve-out-misses-squa-chunk-2`, open for your review as [pull request #260](https://github.com/fvermaut/timone/pull/260).** The check of the fix found no fault. The two reviews found 2 things and 1 thing. The pull request asks one question. Item 1v says what is needed.
 
