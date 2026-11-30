@@ -99,18 +99,42 @@ const ghDependencySchema = z.looseObject({
 });
 
 /**
- * A child issue with the fields a step needs, over and above a ticket's.
- * `parent` is how the children of an initiative are told from everything else
- * in the repository — there is no `--parent` filter on `gh issue list`.
+ * A GraphQL connection: `totalCount` is how many there are, `nodes` the ones
+ * that came back. When the two differ, the answer is incomplete.
  */
-const ghStepSchema = ghIssueSchema.extend({
-  state: z.enum(["OPEN", "CLOSED"]),
-  assignees: z.array(z.looseObject({ login: z.string() })),
-  blockedBy: z.looseObject({
-    nodes: z.array(ghDependencySchema),
+function ghConnectionSchema<T extends z.ZodType>(node: T) {
+  return z.looseObject({
     totalCount: z.number().int().nonnegative(),
+    nodes: z.array(node),
+  });
+}
+
+/**
+ * One child of an initiative, as {@link STEPS_QUERY} answers it. Its labels,
+ * assignees and dependencies each come as a connection, so the answer itself
+ * says whether any of the three was cut short.
+ */
+const ghStepNodeSchema = z.looseObject({
+  number: z.number().int().positive(),
+  title: z.string(),
+  body: z.string(),
+  url: z.string(),
+  state: z.enum(["OPEN", "CLOSED"]),
+  labels: ghConnectionSchema(ghLabelSchema),
+  assignees: ghConnectionSchema(z.looseObject({ login: z.string() })),
+  blockedBy: ghConnectionSchema(ghDependencySchema),
+});
+
+/** GraphQL's answer to {@link STEPS_QUERY}. */
+const ghStepsSchema = z.looseObject({
+  data: z.looseObject({
+    repository: z.looseObject({
+      /** Null when the number is not an issue of this repository. */
+      issue: z
+        .looseObject({ subIssues: ghConnectionSchema(ghStepNodeSchema) })
+        .nullable(),
+    }),
   }),
-  parent: z.looseObject({ number: z.number().int().positive() }).nullable(),
 });
 
 const ghIssueWithCommentsSchema = ghIssueSchema.extend({
@@ -119,12 +143,6 @@ const ghIssueWithCommentsSchema = ghIssueSchema.extend({
 
 /** The JSON fields requested from `gh issue list`. */
 const LIST_FIELDS = "number,title,body,labels,url,author,createdAt";
-/**
- * What a step needs beyond a ticket. `closed` is deliberately not asked for:
- * `state` already says it, and two fields for one fact is two chances to
- * disagree.
- */
-const STEP_FIELDS = `${LIST_FIELDS},state,assignees,blockedBy,parent`;
 /** `gh issue view` additionally carries the thread. */
 const VIEW_FIELDS = `${LIST_FIELDS},comments`;
 
@@ -284,7 +302,22 @@ function toTicket(issue: z.infer<typeof ghIssueSchema>): Ticket {
  */
 const BODY_DEPENDENCY_LINE = /^[ \t]*(?:\*\*|__)?Blocked by:.*$/im;
 
-function toStep(issue: z.infer<typeof ghStepSchema>): Step {
+type GhStepNode = z.infer<typeof ghStepNodeSchema>;
+
+/**
+ * The fields of one child that {@link toStep} reads. Labels and assignees are
+ * plain lists here: their counts are checked in `listSteps` before a child is
+ * read, so only the nodes are left to map.
+ */
+type StepFields = Pick<
+  GhStepNode,
+  "number" | "title" | "body" | "state" | "blockedBy"
+> & {
+  labels: GhStepNode["labels"]["nodes"];
+  assignees: GhStepNode["assignees"]["nodes"];
+};
+
+function toStep(issue: StepFields): Step {
   const line = BODY_DEPENDENCY_LINE.exec(issue.body)?.[0].trim();
   return {
     number: issue.number,
@@ -361,6 +394,31 @@ const TREE_QUERY =
   "query($owner:String!,$name:String!,$expression:String!){" +
   "repository(owner:$owner,name:$name){" +
   "object(expression:$expression){... on Tree{entries{name type}}}}}";
+
+/**
+ * An initiative's children, read from the initiative itself: its sub-issues,
+ * each with the fields a step needs. `closed` is deliberately not asked for:
+ * `state` already says it, and two fields for one fact is two chances to
+ * disagree. Every list asks for its `totalCount` too, so a list that came
+ * back short can be told from a complete one.
+ */
+const STEPS_QUERY = `
+  query($owner: String!, $name: String!, $number: Int!) {
+    repository(owner: $owner, name: $name) {
+      issue(number: $number) {
+        subIssues(first: 100) {
+          totalCount
+          nodes {
+            number title body url state
+            labels(first: 100) { totalCount nodes { name } }
+            assignees(first: 100) { totalCount nodes { login } }
+            blockedBy(first: 100) { totalCount nodes { number state url } }
+          }
+        }
+      }
+    }
+  }
+`;
 
 export interface GitHubTicketingOptions {
   /** Injected subprocess runner; defaults to running `gh` for real. */
@@ -737,46 +795,91 @@ export class GitHubTicketingAdapter implements TicketingAdapter {
    * An initiative's step tickets, open and closed alike, in the order its
    * approved breakdown put them.
    *
-   * `gh issue list` has no parent filter, so the children are picked out of
-   * the repository's issues here. Ordering is by **number ascending**, which
-   * is the breakdown's order because 29c opens one ticket per step in the
-   * order the human approved — gh's own newest-first answer would run the
-   * initiative backwards.
+   * The children are read from the initiative itself — its sub-issues, in one
+   * GraphQL call — so how many issues the repository holds does not matter,
+   * and the page limit of {@link listIssues} does not apply. The refusal of a
+   * short answer still does: if GitHub returned fewer children than the
+   * initiative has, or fewer labels or assignees than a child has, the read
+   * fails. A missing child could be the one that should run next, and a
+   * missing label could be the hold. A short dependency list is not refused
+   * here: `dependenciesIncomplete` carries it, and the step reads as blocked.
+   *
+   * Ordering is by **number ascending**, which is the breakdown's order
+   * because 29c opens one ticket per step in the order the human approved.
+   * The tracker's own order is not used: gh listed newest first, which would
+   * run the initiative backwards, and a human can reorder sub-issues by hand.
+   *
+   * ✏ 2026-11-30 (timone#267): the old read listed every issue in the
+   * repository (`gh issue list --state all --limit 200`) and picked out the
+   * children. It stopped at 200 issues; ivtrends had 201, so it refused, and
+   * no step of ivtrends#319 could start.
    */
   async listSteps(
     project: TicketingProject,
     initiative: number,
   ): Promise<Step[]> {
     const slug = repoSlug(project.repoUrl);
-    const raw = await this.run("gh", [
-      "issue",
-      "list",
-      "--repo",
-      slug,
-      "--state",
-      "all",
-      "--json",
-      STEP_FIELDS,
-      "--limit",
-      String(this.pageLimit),
-    ]);
+    const [owner, name] = slug.split("/");
 
-    const issues = parseGhJson(
-      z.array(ghStepSchema),
+    // `gh api` takes no `--repo`, so the repository is declared to the runner.
+    const raw = await this.run(
+      "gh",
+      [
+        "api",
+        "graphql",
+        "-f",
+        `query=${STEPS_QUERY}`,
+        "-F",
+        `owner=${owner}`,
+        "-F",
+        `name=${name}`,
+        "-F",
+        `number=${initiative}`,
+      ],
+      { repository: slug },
+    );
+
+    const answer = parseGhJson(
+      ghStepsSchema,
       raw,
       `listing the steps of ${slug}#${initiative}`,
     );
-
-    if (issues.length >= this.pageLimit) {
+    const issue = answer.data.repository.issue;
+    if (issue === null) {
       throw new Error(
-        `${slug}: ${issues.length} issues hit the page limit of ` +
-          `${this.pageLimit} — refusing to choose a step from a truncated list`,
+        `${slug}: #${initiative} is not an issue — no steps to read`,
       );
     }
 
-    return issues
-      .filter((issue) => issue.parent?.number === initiative)
-      .map(toStep)
+    const { totalCount, nodes: children } = issue.subIssues;
+
+    if (children.length < totalCount) {
+      throw new Error(
+        `${slug}#${initiative}: GitHub returned ${children.length} of its ` +
+          `${totalCount} steps — refusing to choose a step from a truncated list`,
+      );
+    }
+
+    const cutShort = children.find(
+      (child) =>
+        child.labels.nodes.length < child.labels.totalCount ||
+        child.assignees.nodes.length < child.assignees.totalCount,
+    );
+    if (cutShort !== undefined) {
+      throw new Error(
+        `${slug}#${cutShort.number}: its labels or assignees were cut short ` +
+          `— refusing to read it as free`,
+      );
+    }
+
+    return children
+      .map((child) =>
+        toStep({
+          ...child,
+          labels: child.labels.nodes,
+          assignees: child.assignees.nodes,
+        }),
+      )
       .sort((a, b) => a.number - b.number);
   }
 

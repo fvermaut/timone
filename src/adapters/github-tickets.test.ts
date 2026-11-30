@@ -510,31 +510,6 @@ describe("applyLabel", () => {
   });
 });
 
-/**
- * A `gh issue list --json …` element carrying the step fields, in gh's real
- * shape — verified against `fvermaut/scratch-app` on 2026-08-21, including the
- * fields the adapter ignores.
- */
-function ghStep(overrides: Record<string, unknown> = {}): unknown {
-  return {
-    ...(ghIssue() as Record<string, unknown>),
-    number: 51,
-    title: "The ledger learns steps",
-    state: "OPEN",
-    closed: false,
-    assignees: [],
-    blockedBy: { nodes: [], totalCount: 0 },
-    parent: {
-      id: "I_kwDOTmd-IM8AAAABNssLJA",
-      number: 50,
-      state: "OPEN",
-      title: "the lists could be smarter",
-      url: "https://github.com/fvermaut/scratch-app/issues/50",
-    },
-    ...overrides,
-  };
-}
-
 /** One `blockedBy` node, as gh returns it — its own state, and its own repo. */
 function ghDependency(
   number: number,
@@ -550,42 +525,183 @@ function ghDependency(
   };
 }
 
+/**
+ * One child of the initiative as GraphQL's `subIssues` answers it: labels,
+ * assignees and dependencies each as a counted connection. The shape was
+ * checked against `fvermaut/scratch-app` #45 on 2026-11-30.
+ */
+function ghStepNode(overrides: Record<string, unknown> = {}): unknown {
+  return {
+    number: 51,
+    title: "The ledger learns steps",
+    body: "when I add many items it takes ages",
+    url: "https://github.com/fvermaut/scratch-app/issues/51",
+    state: "OPEN",
+    labels: { totalCount: 1, nodes: [{ name: MARK_LABEL }] },
+    assignees: { totalCount: 0, nodes: [] },
+    blockedBy: { totalCount: 0, nodes: [] },
+    ...overrides,
+  };
+}
+
+/** The whole GraphQL answer: the initiative's children, and how many it has. */
+function ghSubIssues(nodes: unknown[], totalCount = nodes.length): unknown {
+  return {
+    data: { repository: { issue: { subIssues: { totalCount, nodes } } } },
+  };
+}
+
 /** The parent every step in these tests hangs from. */
 const INITIATIVE = 50;
 
 describe("listSteps", () => {
-  it("asks gh for both states and for every field a step needs", async () => {
-    const { run, calls } = fakeRunner(JSON.stringify([]));
+  /**
+   * One call, to the initiative itself (timone#267). Listing every issue in
+   * the repository and picking out the children stopped at 200 issues, and
+   * ivtrends has more than that.
+   */
+  it("reads the children from the initiative in one GraphQL call", async () => {
+    const { run, calls } = fakeRunnerWithOptions(
+      JSON.stringify(ghSubIssues([])),
+    );
 
     await new GitHubTicketingAdapter({ run }).listSteps(alpha, INITIATIVE);
 
     expect(calls).toHaveLength(1);
-    expect(calls[0].args).toContain("all");
-    const fields = calls[0].args[calls[0].args.indexOf("--json") + 1];
+    const { command, args, options } = calls[0];
+    expect(command).toBe("gh");
+    expect(args.slice(0, 2)).toEqual(["api", "graphql"]);
+    expect(args[args.indexOf("number=50") - 1]).toBe("-F");
+    expect(args).toContain("owner=fvermaut");
+    expect(args).toContain("name=scratch-app");
+    const query = args.find((arg) => arg.startsWith("query=")) ?? "";
     for (const field of [
+      "subIssues",
       "state",
       "labels",
       "assignees",
       "blockedBy",
-      "parent",
     ]) {
-      expect(fields).toContain(field);
+      expect(query).toContain(field);
     }
+    expect(options).toEqual({ repository: "fvermaut/scratch-app" });
+    expect(
+      calls.some((c) => c.args.includes("issue") && c.args.includes("list")),
+    ).toBe(false);
+  });
+
+  /**
+   * The repository's size is no obstacle (timone#267). The page limit is for
+   * listing a repository's issues; an initiative's children are not such a
+   * list, so a repository with more issues than the limit still has its
+   * steps read.
+   */
+  it("returns every child even when there are more than the page limit", async () => {
+    const { run } = fakeRunner(
+      JSON.stringify(
+        ghSubIssues([
+          ghStepNode({ number: 51 }),
+          ghStepNode({ number: 52 }),
+          ghStepNode({ number: 53 }),
+        ]),
+      ),
+    );
+
+    const steps = await new GitHubTicketingAdapter({
+      run,
+      pageLimit: 2,
+    }).listSteps(alpha, INITIATIVE);
+
+    expect(steps.map((s) => s.number)).toEqual([51, 52, 53]);
+  });
+
+  /**
+   * A short page of children is refused. The missing child could be the one
+   * that should run next, so choosing from what came back could start the
+   * wrong step.
+   */
+  it("refuses an answer that holds fewer children than the initiative has", async () => {
+    const { run } = fakeRunner(
+      JSON.stringify(
+        ghSubIssues([ghStepNode({ number: 51 }), ghStepNode({ number: 52 })], 3),
+      ),
+    );
+
+    await expect(
+      new GitHubTicketingAdapter({ run }).listSteps(alpha, INITIATIVE),
+    ).rejects.toThrow(/#50.*truncated/);
+  });
+
+  /**
+   * A short page of labels is refused. The hold is a label, so a child whose
+   * labels came back short could be held and still read as free.
+   */
+  it("refuses a child whose labels came back short, naming it", async () => {
+    const { run } = fakeRunner(
+      JSON.stringify(
+        ghSubIssues([
+          ghStepNode({ number: 51 }),
+          ghStepNode({
+            number: 52,
+            labels: { totalCount: 2, nodes: [{ name: MARK_LABEL }] },
+          }),
+        ]),
+      ),
+    );
+
+    await expect(
+      new GitHubTicketingAdapter({ run }).listSteps(alpha, INITIATIVE),
+    ).rejects.toThrow("#52");
+  });
+
+  /**
+   * The same for assignees: a person who took a child shows only there, so a
+   * child whose assignees came back short could be taken and still read as
+   * free.
+   */
+  it("refuses a child whose assignees came back short, naming it", async () => {
+    const { run } = fakeRunner(
+      JSON.stringify(
+        ghSubIssues([
+          ghStepNode({ number: 51 }),
+          ghStepNode({
+            number: 53,
+            assignees: { totalCount: 2, nodes: [{ login: "fvermaut" }] },
+          }),
+        ]),
+      ),
+    );
+
+    await expect(
+      new GitHubTicketingAdapter({ run }).listSteps(alpha, INITIATIVE),
+    ).rejects.toThrow("#53");
+  });
+
+  /** A number that is not an issue has no steps, and says so by its number. */
+  it("refuses an initiative that is not an issue", async () => {
+    const { run } = fakeRunner(
+      JSON.stringify({ data: { repository: { issue: null } } }),
+    );
+
+    await expect(
+      new GitHubTicketingAdapter({ run }).listSteps(alpha, INITIATIVE),
+    ).rejects.toThrow("#50 is not an issue");
   });
 
   /**
    * (1) The breakdown's order, not the tracker's. 29c opens the step tickets
    * in the order the human approved, so ascending number *is* that order —
-   * whereas gh answers newest first, which would run the initiative backwards.
+   * whereas the tracker's own order of the children can be changed by hand.
    */
   it("returns the children in the breakdown's order, not the tracker's", async () => {
     const { run } = fakeRunner(
-      JSON.stringify([
-        ghStep({ number: 53 }),
-        ghStep({ number: 51 }),
-        ghStep({ number: 52 }),
-        ghStep({ number: 60, parent: null }),
-      ]),
+      JSON.stringify(
+        ghSubIssues([
+          ghStepNode({ number: 53 }),
+          ghStepNode({ number: 51 }),
+          ghStepNode({ number: 52 }),
+        ]),
+      ),
     );
 
     const steps = await new GitHubTicketingAdapter({ run }).listSteps(
@@ -598,7 +714,7 @@ describe("listSteps", () => {
 
   /** (2) No dependency at all is unblocked — not malformed, not incomplete. */
   it("reads a child with no dependencies as free", async () => {
-    const { run } = fakeRunner(JSON.stringify([ghStep()]));
+    const { run } = fakeRunner(JSON.stringify(ghSubIssues([ghStepNode()])));
 
     const [step] = await new GitHubTicketingAdapter({ run }).listSteps(
       alpha,
@@ -618,11 +734,13 @@ describe("listSteps", () => {
    */
   it("reports an incomplete dependency list rather than reading it as free", async () => {
     const { run } = fakeRunner(
-      JSON.stringify([
-        ghStep({
-          blockedBy: { nodes: [ghDependency(49, "CLOSED")], totalCount: 2 },
-        }),
-      ]),
+      JSON.stringify(
+        ghSubIssues([
+          ghStepNode({
+            blockedBy: { totalCount: 2, nodes: [ghDependency(49, "CLOSED")] },
+          }),
+        ]),
+      ),
     );
 
     const [step] = await new GitHubTicketingAdapter({ run }).listSteps(
@@ -641,9 +759,11 @@ describe("listSteps", () => {
    */
   it("reports a `Blocked by:` line in the body without acting on it", async () => {
     const { run } = fakeRunner(
-      JSON.stringify([
-        ghStep({ body: "does the thing\n\nBlocked by: #49, #48\n" }),
-      ]),
+      JSON.stringify(
+        ghSubIssues([
+          ghStepNode({ body: "does the thing\n\nBlocked by: #49, #48\n" }),
+        ]),
+      ),
     );
 
     const [step] = await new GitHubTicketingAdapter({ run }).listSteps(
@@ -663,14 +783,16 @@ describe("listSteps", () => {
    */
   it("reads a child carrying the hold label as held", async () => {
     const { run } = fakeRunner(
-      JSON.stringify([
-        ghStep({
-          labels: [
-            { id: "L1", name: MARK_LABEL, description: "", color: "ededed" },
-            { id: "L2", name: "timone:held", description: "", color: "ededed" },
-          ],
-        }),
-      ]),
+      JSON.stringify(
+        ghSubIssues([
+          ghStepNode({
+            labels: {
+              totalCount: 2,
+              nodes: [{ name: MARK_LABEL }, { name: "timone:held" }],
+            },
+          }),
+        ]),
+      ),
     );
 
     const [step] = await new GitHubTicketingAdapter({ run }).listSteps(
@@ -684,18 +806,13 @@ describe("listSteps", () => {
   /** (6) A human's takeover, on the other field. Both halves or neither. */
   it("reads a child assigned to a person as claimed by that person", async () => {
     const { run } = fakeRunner(
-      JSON.stringify([
-        ghStep({
-          assignees: [
-            {
-              id: "MDQ6VXNlcjQzMDA3Mjcw",
-              login: "fvermaut",
-              name: "François Vermaut",
-              databaseId: 43007270,
-            },
-          ],
-        }),
-      ]),
+      JSON.stringify(
+        ghSubIssues([
+          ghStepNode({
+            assignees: { totalCount: 1, nodes: [{ login: "fvermaut" }] },
+          }),
+        ]),
+      ),
     );
 
     const [step] = await new GitHubTicketingAdapter({ run }).listSteps(
@@ -708,7 +825,7 @@ describe("listSteps", () => {
 
   it("carries a closed child, and its state, rather than hiding it", async () => {
     const { run } = fakeRunner(
-      JSON.stringify([ghStep({ state: "CLOSED", closed: true })]),
+      JSON.stringify(ghSubIssues([ghStepNode({ state: "CLOSED" })])),
     );
 
     const [step] = await new GitHubTicketingAdapter({ run }).listSteps(
@@ -726,17 +843,19 @@ describe("listSteps", () => {
    */
   it("keeps a dependency's own state, including one in another repository", async () => {
     const { run } = fakeRunner(
-      JSON.stringify([
-        ghStep({
-          blockedBy: {
-            nodes: [
-              ghDependency(8, "OPEN", "fvermaut/timone"),
-              ghDependency(49, "CLOSED"),
-            ],
-            totalCount: 2,
-          },
-        }),
-      ]),
+      JSON.stringify(
+        ghSubIssues([
+          ghStepNode({
+            blockedBy: {
+              totalCount: 2,
+              nodes: [
+                ghDependency(8, "OPEN", "fvermaut/timone"),
+                ghDependency(49, "CLOSED"),
+              ],
+            },
+          }),
+        ]),
+      ),
     );
 
     const [step] = await new GitHubTicketingAdapter({ run }).listSteps(
@@ -760,7 +879,7 @@ describe("listSteps", () => {
   });
 
   it("reaches no network", async () => {
-    const { run, calls } = fakeRunner(JSON.stringify([ghStep()]));
+    const { run, calls } = fakeRunner(JSON.stringify(ghSubIssues([ghStepNode()])));
 
     await new GitHubTicketingAdapter({ run }).listSteps(alpha, INITIATIVE);
 
