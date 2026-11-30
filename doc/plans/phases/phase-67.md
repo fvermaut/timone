@@ -1,6 +1,6 @@
 # Phase 67: An initiative's steps are read from the initiative — the daemon asks GitHub for the one issue's children, not for every issue in the repository
 
-> **Status:** Planned.
+> **Status:** Complete — see [reports/phase-67-complete.md](reports/phase-67-complete.md).
 
 > **Companion phases:** [phase 29](phase-29.md) built `listSteps` (slice 29b) as one `gh issue list --state all` call filtered by `parent`, and predicted "no GraphQL"; this phase replaces that call and keeps everything 29b decided about what a step is. [Phase 20](phase-20.md) made a page-limited listing an error rather than a truncation; that rule stays, and now applies to the children of one issue instead of to the whole repository. Governing decisions: [ADR-0040](../../adr/0040-one-step-is-one-ticket-and-doneness-is-a-fact-about-a-ticket.md), because a step's state is read from its ticket and nothing else, so a step list the daemon cannot read stops the initiative; [ADR-0044](../../adr/0044-a-run-belongs-to-a-step-ticket-and-the-assignee-is-what-holds-it.md) D3 and D6, because the hold label, a person's assignment and GitHub's native `blocked by` are the fields that decide eligibility, so the new read must return each of them complete.
 
