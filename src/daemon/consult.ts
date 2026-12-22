@@ -22,7 +22,7 @@ export type Consult = (prompt: string) => Promise<string | undefined>;
  * ([ADR-0054](../../doc/adr/0054-an-ask-check-stands-in-front-of-every-question-put-to-a-person.md)),
  * which was removed on 2026-09-30.
  */
-export const CONSULT_MODEL = "claude-haiku-4-5-20251001";
+export const CONSULT_MODEL = "claude-haiku-5-5";
 
 /** How long the model may take before the question counts as unanswered. */
 export const CONSULT_TIMEOUT_MS = 30_000;

@@ -193,7 +193,7 @@ describe("PlannerSessions — what a session is started with (ADR-0065 D3)", () 
 
     const [session] = planner.started;
     expect(session?.options).toMatchObject({
-      model: "claude-opus-5-5",
+      model: "claude-opus-5-6",
       tools: [],
       allowedTools: [
         "mcp__planner__let_build",

@@ -91,7 +91,7 @@ describe("the update of an open pull request (ADR-0066 D2)", () => {
   // The same pair as `remediation`: both change a live pull request's branch.
   it("owns the branch, runs on remediation's model and effort, and has a name a person reads", () => {
     expect(ownsBranch("update")).toBe(true);
-    expect(modelFor("update")).toBe("claude-opus-5-5");
+    expect(modelFor("update")).toBe("claude-opus-5-6");
     expect(effortFor("update")).toBe("high");
     expect(stageLabel("update")).toBe("bringing the work up to date");
   });
@@ -101,32 +101,32 @@ describe("the model and effort each stage runs on", () => {
   it("declares the table settled at the grill, stage by stage", () => {
     // Written out rather than looped, because the point of the table is the
     // specific choice per stage — a loop would pass against any table at all.
-    expect(modelFor("triage")).toBe("claude-opus-5-5");
+    expect(modelFor("triage")).toBe("claude-opus-5-6");
     expect(effortFor("triage")).toBe("medium");
 
-    expect(modelFor("requirements")).toBe("claude-opus-5-5");
+    expect(modelFor("requirements")).toBe("claude-opus-5-6");
     expect(effortFor("requirements")).toBe("high");
 
     // ✏ The breakdown's pair, added with the stage (ADR-0030 D1). The same as
     // planning's, and for a stronger version of planning's reason: this is the
     // cut of a whole initiative, approved once, and every pull request that
     // follows is shaped by it.
-    expect(modelFor("breakdown")).toBe("claude-opus-5-5");
+    expect(modelFor("breakdown")).toBe("claude-opus-5-6");
     expect(effortFor("breakdown")).toBe("high");
 
-    expect(modelFor("planning")).toBe("claude-opus-5-5");
+    expect(modelFor("planning")).toBe("claude-opus-5-6");
     expect(effortFor("planning")).toBe("high");
 
-    expect(modelFor("execution")).toBe("claude-opus-5-5");
+    expect(modelFor("execution")).toBe("claude-opus-5-6");
     expect(effortFor("execution")).toBe("high");
 
-    expect(modelFor("verification")).toBe("claude-opus-5-5");
+    expect(modelFor("verification")).toBe("claude-opus-5-6");
     expect(effortFor("verification")).toBe("high");
 
-    expect(modelFor("delivery")).toBe("claude-opus-5-5");
+    expect(modelFor("delivery")).toBe("claude-opus-5-6");
     expect(effortFor("delivery")).toBe("medium");
 
-    expect(modelFor("remediation")).toBe("claude-opus-5-5");
+    expect(modelFor("remediation")).toBe("claude-opus-5-6");
     expect(effortFor("remediation")).toBe("high");
   });
 
@@ -141,9 +141,9 @@ describe("the model and effort each stage runs on", () => {
     // - `breakdown` is the one cut of a whole initiative the human approves.
     // - `verification` is now the only check standing over a build Sonnet
     //   wrote.
-    expect(modelFor("requirements")).toBe("claude-opus-5-5");
-    expect(modelFor("breakdown")).toBe("claude-opus-5-5");
-    expect(modelFor("verification")).toBe("claude-opus-5-5");
+    expect(modelFor("requirements")).toBe("claude-opus-5-6");
+    expect(modelFor("breakdown")).toBe("claude-opus-5-6");
+    expect(modelFor("verification")).toBe("claude-opus-5-6");
   });
 
   it("sends no stage a reasoning effort above high", () => {
@@ -166,10 +166,10 @@ describe("the model and effort each stage runs on", () => {
     // ✏ Both moved to Sonnet with planning on 2026-08-30. The effort stays
     // `high`, because judging whether an answer settles a question is the
     // whole of what these sessions do.
-    expect(modelFor("clarification")).toBe("claude-opus-5-5");
+    expect(modelFor("clarification")).toBe("claude-opus-5-6");
     expect(effortFor("clarification")).toBe("high");
 
-    expect(modelFor("wayfinding")).toBe("claude-opus-5-5");
+    expect(modelFor("wayfinding")).toBe("claude-opus-5-6");
     expect(effortFor("wayfinding")).toBe("high");
   });
 
@@ -217,7 +217,7 @@ describe("the model and effort each stage runs on", () => {
   it("runs the approval record on Haiku, and sends it no effort at all", () => {
     // Haiku 4.5 does not support the parameter and rejects it, so there is no
     // effort to declare — not a default one, and not an undefined one.
-    expect(APPROVAL_RECORD_MODEL).toBe("claude-haiku-4-5");
+    expect(APPROVAL_RECORD_MODEL).toBe("claude-haiku-5-5");
   });
 });
 
@@ -269,20 +269,20 @@ describe("what the runner reads from the step table (41h)", () => {
     PipelineStage,
     { label: string; model?: string; effort?: string; ownsBranch: boolean }
   > = {
-    triage: { label: "sorting the request", model: "claude-opus-5-5", effort: "medium", ownsBranch: false },
-    clarification: { label: "asking what you need", model: "claude-opus-5-5", effort: "high", ownsBranch: false },
-    wayfinding: { label: "talking a question through", model: "claude-opus-5-5", effort: "high", ownsBranch: false },
+    triage: { label: "sorting the request", model: "claude-opus-5-6", effort: "medium", ownsBranch: false },
+    clarification: { label: "asking what you need", model: "claude-opus-5-6", effort: "high", ownsBranch: false },
+    wayfinding: { label: "talking a question through", model: "claude-opus-5-6", effort: "high", ownsBranch: false },
     charting: { label: "keeping the list of questions", ownsBranch: false },
-    research: { label: "looking something up", model: "claude-opus-5-5", effort: "high", ownsBranch: false },
-    requirements: { label: "writing down what it needs", model: "claude-opus-5-5", effort: "high", ownsBranch: true },
-    breakdown: { label: "working out the pieces", model: "claude-opus-5-5", effort: "high", ownsBranch: true },
-    planning: { label: "preparing the work", model: "claude-opus-5-5", effort: "high", ownsBranch: true },
-    execution: { label: "building", model: "claude-opus-5-5", effort: "high", ownsBranch: true },
-    verification: { label: "checking the result", model: "claude-opus-5-5", effort: "high", ownsBranch: true },
-    delivery: { label: "delivering", model: "claude-opus-5-5", effort: "medium", ownsBranch: true },
-    remediation: { label: "acting on your review", model: "claude-opus-5-5", effort: "high", ownsBranch: true },
+    research: { label: "looking something up", model: "claude-opus-5-6", effort: "high", ownsBranch: false },
+    requirements: { label: "writing down what it needs", model: "claude-opus-5-6", effort: "high", ownsBranch: true },
+    breakdown: { label: "working out the pieces", model: "claude-opus-5-6", effort: "high", ownsBranch: true },
+    planning: { label: "preparing the work", model: "claude-opus-5-6", effort: "high", ownsBranch: true },
+    execution: { label: "building", model: "claude-opus-5-6", effort: "high", ownsBranch: true },
+    verification: { label: "checking the result", model: "claude-opus-5-6", effort: "high", ownsBranch: true },
+    delivery: { label: "delivering", model: "claude-opus-5-6", effort: "medium", ownsBranch: true },
+    remediation: { label: "acting on your review", model: "claude-opus-5-6", effort: "high", ownsBranch: true },
     // ✏ 2026-10-05 (50b): the update, added after the table was copied (ADR-0066 D2).
-    update: { label: "bringing the work up to date", model: "claude-opus-5-5", effort: "high", ownsBranch: true },
+    update: { label: "bringing the work up to date", model: "claude-opus-5-6", effort: "high", ownsBranch: true },
   };
 
   it("lists every step, in order", () => {
