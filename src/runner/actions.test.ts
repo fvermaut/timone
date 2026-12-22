@@ -973,7 +973,7 @@ describe("the runner's actions", () => {
       },
     ]);
     expect(steps.map((step) => [step.input.label, step.input.request.model])).toEqual([
-      ["scratch-app#12/1 (recording the approval)", "claude-haiku-4-5"],
+      ["scratch-app#12/1 (recording the approval)", "claude-haiku-5-5"],
     ]);
   });
 

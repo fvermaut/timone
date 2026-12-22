@@ -93,7 +93,7 @@ export interface WakeOptions {
  * The model the runner runs on, and how hard it thinks (ADR-0060 D9).
  * Judging is the whole job, and each wake reads little.
  */
-export const RUNNER_MODEL = "claude-opus-5-5";
+export const RUNNER_MODEL = "claude-opus-5-6";
 export const RUNNER_EFFORT = "medium";
 
 /**

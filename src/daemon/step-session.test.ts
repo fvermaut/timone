@@ -40,7 +40,7 @@ function newStore(clock: { now: string } = { now: "2026-09-27T10:00:00Z" }): Run
 const request: SessionRequest = sessionRequest({
   cwd: "/root",
   prompt: "plan the next phase of scratch-app#7",
-  model: "claude-opus-5-5",
+  model: "claude-opus-5-6",
   stage: "execution",
 });
 
@@ -140,7 +140,7 @@ describe("a step session, started and watched", () => {
       {
         cwd: "/root",
         prompt: "plan the next phase of scratch-app#7",
-        model: "claude-opus-5-5",
+        model: "claude-opus-5-6",
         stage: "execution",
         runId: "scratch-app#7/1",
       },
@@ -182,7 +182,7 @@ describe("a step session, started and watched", () => {
       durationMs: 312_000,
       turns: 41,
       costUsd: 1.87,
-      models: [{ model: "claude-opus-5-5", outputTokens: 18_400 }],
+      models: [{ model: "claude-opus-5-6", outputTokens: 18_400 }],
     };
 
     const session = await startStepSession(
@@ -210,7 +210,7 @@ describe("a step session, started and watched", () => {
         durationMs: 312_000,
         turns: 41,
         costUsd: 1.87,
-        models: [{ model: "claude-opus-5-5", outputTokens: 18_400 }],
+        models: [{ model: "claude-opus-5-6", outputTokens: 18_400 }],
       },
     });
   });

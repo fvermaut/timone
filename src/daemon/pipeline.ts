@@ -123,7 +123,7 @@ type StageSpec = StageFacts & (SpawnedStage | UnspawnedStage);
  * Haiku because the work genuinely is mechanical: stamp a name and a date
  * into an artifact that already exists, commit, push. No effort goes with it.
  */
-export const APPROVAL_RECORD_MODEL = "claude-haiku-4-5";
+export const APPROVAL_RECORD_MODEL = "claude-haiku-5-5";
 
 /**
  * The step table. It is data rather than control flow on purpose: what it
@@ -147,10 +147,14 @@ export const APPROVAL_RECORD_MODEL = "claude-haiku-4-5";
  * down two notches, and nothing moved to Haiku.
  *
  * ✏ On 2026-09-23 fvermaut asked to try Opus 5.5 on every stage that ran on
- * Sonnet. Every row below now runs on `claude-opus-5-5`; the efforts are
+ * Sonnet. Every row below then ran on `claude-opus-5-5`; the efforts are
  * unchanged, and the approval record stays on Haiku. The dated Sonnet notes
  * on each row say why that row was stepped down, which is the case to read
  * if the cost is too high again.
+ *
+ * ✏ On 2026-12-22 fvermaut asked for the latest model versions. Every row
+ * below now runs on `claude-opus-5-6`, and the approval record on
+ * `claude-haiku-5-5`; the efforts are unchanged.
  */
 const STAGES: Record<PipelineStage, StageSpec> = {
   triage: {
@@ -160,7 +164,7 @@ const STAGES: Record<PipelineStage, StageSpec> = {
     // silently. A `triage:chore` label goes straight to planning while
     // `triage:feature` opens a human interview first, so a misclassification
     // skips a gate and nobody is told a gate was skipped.
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     effort: "medium",
   },
   clarification: {
@@ -173,7 +177,7 @@ const STAGES: Record<PipelineStage, StageSpec> = {
     // and deciding whether it settled the question; the written answer was
     // removed on 2026-09-30. The effort stays `high`, because judging when
     // the question is settled is the whole of the session.
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     effort: "high",
   },
   wayfinding: {
@@ -185,7 +189,7 @@ const STAGES: Record<PipelineStage, StageSpec> = {
     ownsBranch: false,
     // The same pair as `clarification`, for the same reason.
     // ✏ Down to Sonnet on 2026-08-30, with `clarification`.
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     effort: "high",
   },
   charting: {
@@ -211,7 +215,7 @@ const STAGES: Record<PipelineStage, StageSpec> = {
     // not find out. Judging what a source is worth is the work here.
     // ✏ Sonnet since 2026-08-30. Still not the cheapest model, and the
     // effort stays `high`: what came down is the model, not the care.
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     effort: "high",
   },
   requirements: {
@@ -220,7 +224,7 @@ const STAGES: Record<PipelineStage, StageSpec> = {
     // The PRD everything downstream is built and verified against.
     // ✏ Kept on Opus at the 2026-08-30 step down: nothing later rewrites
     // this artifact, and every phase is planned and verified against it.
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     effort: "high",
   },
   breakdown: {
@@ -235,7 +239,7 @@ const STAGES: Record<PipelineStage, StageSpec> = {
     // approval standing between a specification and every pull request that
     // follows it. A bad cut is not a bad phase, it is a bad five phases.
     // ✏ Kept on Opus at the 2026-08-30 step down, for that reason.
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     effort: "high",
   },
   planning: {
@@ -246,7 +250,7 @@ const STAGES: Record<PipelineStage, StageSpec> = {
     // ✏ Sonnet since 2026-08-30. This stage writes one chunk's phase file
     // from a cut the human has already approved, so the hard judgement was
     // made upstream at `breakdown`, which stayed on Opus.
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     effort: "high",
   },
   execution: {
@@ -258,7 +262,7 @@ const STAGES: Record<PipelineStage, StageSpec> = {
     // is multiplied by every sub-agent. Sonnet at `high` writes code against
     // a phase file that already says what to build, and what judges the
     // result is `verification`, which stayed on Opus.
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     effort: "high",
   },
   verification: {
@@ -267,7 +271,7 @@ const STAGES: Record<PipelineStage, StageSpec> = {
     // The check nobody else performs — correctness over cost.
     // ✏ Kept on Opus on 2026-08-30, and now the only check standing over
     // a build Sonnet wrote. The effort came down from `xhigh` to `high`.
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     effort: "high",
   },
   delivery: {
@@ -277,7 +281,7 @@ const STAGES: Record<PipelineStage, StageSpec> = {
     // ✏ Sonnet at `medium` since 2026-08-30. Both axes read a build that
     // `verification` has already checked, and a human reads the pull request
     // after them.
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     effort: "medium",
   },
   remediation: {
@@ -288,7 +292,7 @@ const STAGES: Record<PipelineStage, StageSpec> = {
     // Coding, on a live pull request.
     // ✏ Sonnet since 2026-08-30, with `execution`, which it is a small
     // version of. A full verification runs after it either way.
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     effort: "high",
   },
   update: {
@@ -300,7 +304,7 @@ const STAGES: Record<PipelineStage, StageSpec> = {
     ownsBranch: true,
     // The same pair as `remediation`, the nearest kind of work: changes on a
     // live pull request.
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     effort: "high",
   },
 };
